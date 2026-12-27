@@ -402,4 +402,7 @@ label.lbl{display:block;font-size:12px;font-weight:700;color:var(--muted);margin
   .scan-card{flex-wrap:wrap}
   .scan-card .scan-input{flex:1 1 100%;order:3}
   .total-row b{font-size:23px}
+  /* جداول الموبايل: تتزح جوه الكارت بدل ما تزح الصفحة كلها */
+  #home-invoices,#rep-invoices,.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  #home-invoices table,#rep-invoices table{width:auto;min-width:100%}
 }
