@@ -19,6 +19,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 4.6 4.8A1.4 1.4 0 0 1 6 4h12a1.4 1.4 0 0 1 1.4.8L21 9.5"/><path d="M3 9.5h18"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg>
       </div>
       <div class="brand-text"><strong>دكان</strong><span>مخزون وفواتير</span></div>
+      <button class="bell" id="btn-alerts" type="button" aria-label="تنبيهات المخزون">
+        <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M10 21h4"/></svg>
+        <span class="bell-dot" id="bell-dot" hidden>0</span>
+      </button>
     </div>
     <nav class="nav">
       <button class="nav-item active" data-go="home">
@@ -46,6 +50,8 @@
       <button class="ghost-link" id="btn-reset">إعادة تعيين البيانات</button>
     </div>
   </aside>
+
+  <div class="alert-pop" id="alert-pop" hidden></div>
 
   <main class="main">
     <!-- ============ الرئيسية ============ -->

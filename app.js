@@ -133,6 +133,8 @@
   }
 
   /* ---------- الحالة والتخزين ---------- */
+  var LOW_QTY = 5;   /* حد "قرب يخلص" */
+
   var S = {
     products: [], invoices: [], seq: 1001,
     cart: [], pay: 'cash',
@@ -144,6 +146,7 @@
     try {
       localStorage.setItem(KEY, JSON.stringify({ products: S.products, invoices: S.invoices, seq: S.seq }));
     } catch (e) { /* ignore quota errors */ }
+    updateBell();
   }
   function load() {
     var raw = null;
@@ -208,12 +211,66 @@
     el.innerHTML = out.join('');
   }
 
+  /* ---------- تنبيهات المخزون ---------- */
+  function alertsList() {
+    var out = [], low = [];
+    (S.products || []).forEach(function (p) {
+      if (p.qty <= 0) out.push(p);
+      else if (p.qty <= LOW_QTY) low.push(p);
+    });
+    out.sort(function (a, b) { return a.qty - b.qty; });
+    low.sort(function (a, b) { return a.qty - b.qty; });
+    return { out: out, low: low };
+  }
+
+  function updateBell() {
+    var dot = $('#bell-dot');
+    if (!dot) return;
+    var a = alertsList(), n = a.out.length + a.low.length;
+    dot.hidden = n === 0;
+    dot.textContent = n > 99 ? '99+' : String(n);
+    dot.className = 'bell-dot' + (a.out.length ? ' hard' : '');
+  }
+
+  function renderAlerts() {
+    var pop = $('#alert-pop');
+    if (!pop) return;
+    var a = alertsList();
+    if (!a.out.length && !a.low.length) {
+      pop.innerHTML = '<div class="ap-head"><b>تنبيهات المخزون</b></div><div class="ap-empty">المخزون تمام — مفيش أصناف ناقصة</div>';
+      return;
+    }
+    var rows = '';
+    a.out.forEach(function (p) {
+      rows += '<button class="ap-row" type="button" data-stock="out"><div class="ap-name"><b>' + esc(p.name) + '</b><span>' + esc(p.cat) + '</span></div>' +
+        '<span class="badge out">خلص</span></button>';
+    });
+    a.low.forEach(function (p) {
+      rows += '<button class="ap-row" type="button" data-stock="low"><div class="ap-name"><b>' + esc(p.name) + '</b><span>' + esc(p.cat) + '</span></div>' +
+        '<span class="badge warn">باقي ' + p.qty + '</span></button>';
+    });
+    var foot = '';
+    if (a.out.length) foot += '<button class="btn btn-soft" type="button" data-stock="out">خلص (' + a.out.length + ')</button>';
+    if (a.low.length) foot += '<button class="btn btn-soft" type="button" data-stock="low">قرب يخلص (' + a.low.length + ')</button>';
+    pop.innerHTML = '<div class="ap-head"><b>تنبيهات المخزون</b><span>' + (a.out.length + a.low.length) + ' صنف محتاج متابعة</span></div>' +
+      rows + (foot ? '<div class="ap-foot">' + foot + '</div>' : '');
+  }
+
+  function toggleAlerts(force) {
+    var pop = $('#alert-pop');
+    if (!pop) return;
+    var show = force === undefined ? pop.hidden : force;
+    if (show) { renderAlerts(); pop.hidden = false; } else { pop.hidden = true; }
+  }
+
   /* ---------- التنقل ---------- */
   function go(name) {
     S.screen = name;
     $$('.screen').forEach(function (s) { s.classList.toggle('active', s.id === 'screen-' + name); });
     $$('.nav-item').forEach(function (b) { b.classList.toggle('active', b.dataset.go === name); });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    toggleAlerts(false);
+    updateBell();
     if (name === 'home') renderHome();
     if (name === 'pos') { renderPos(); setTimeout(function () { focusScan(); }, 60); }
     if (name === 'stock') renderStock();
@@ -483,7 +540,14 @@
     });
     if (bad) { toast('المخزون مش كافي في «' + bad.name + '»', 'err'); return; }
     if (!items.length) return;
-    items.forEach(function (it) { var p = byId(it.id); p.qty = Math.max(0, p.qty - it.qty); });
+    var crossed = [];
+    items.forEach(function (it) {
+      var p = byId(it.id);
+      var before = p.qty;
+      p.qty = Math.max(0, p.qty - it.qty);
+      if (before > 0 && p.qty <= 0) crossed.push({ p: p, kind: 'out' });
+      else if (before > LOW_QTY && p.qty <= LOW_QTY) crossed.push({ p: p, kind: 'low' });
+    });
     var inv = { id: 'inv' + S.seq, no: S.seq, ts: Date.now(), items: items, total: n2(total), profit: n2(profit), pay: S.pay };
     S.seq += 1;
     S.invoices.push(inv);
@@ -492,6 +556,10 @@
     renderPos();
     renderCart();
     showReceipt(inv);
+    crossed.forEach(function (c) {
+      if (c.kind === 'out') toast('خلص من «' + c.p.name + '» — ضيفه للطلب', 'err');
+      else toast('«' + c.p.name + '» قرب يخلص — باقي ' + c.p.qty, '');
+    });
   }
 
   /* ---------- الإيصال ---------- */
@@ -740,6 +808,23 @@
   function bind() {
     document.addEventListener('click', function (e) {
       var t = e.target;
+      var bellBtn = t.closest('#btn-alerts');
+      if (bellBtn) { toggleAlerts(); return; }
+
+      var stockBtn = t.closest('[data-stock]');
+      if (stockBtn) {
+        S.stockFilter = stockBtn.dataset.stock;
+        S.stockQ = '';
+        var qi = $('#stock-q'); if (qi) qi.value = '';
+        $$('#stock-filters .chip').forEach(function (b) { b.classList.toggle('active', b.dataset.filter === S.stockFilter); });
+        toggleAlerts(false);
+        go('stock');
+        return;
+      }
+
+      var pop = $('#alert-pop');
+      if (pop && !pop.hidden && !t.closest('#alert-pop')) { toggleAlerts(false); }
+
       var goBtn = t.closest('[data-go]');
       if (goBtn) { go(goBtn.dataset.go); return; }
 
@@ -808,7 +893,7 @@
     $('#btn-reset').onclick = function () {
       confirmModal('إعادة تعيين البيانات', 'كل الأصناف والفواتير هترجع للبيانات التجريبية الأصلية.', 'إعادة التعيين', function () {
         try { localStorage.removeItem(KEY); } catch (e) {}
-        load(); S.cart = []; renderHome(); renderPos(); renderStock(); renderReports();
+        load(); S.cart = []; renderHome(); renderPos(); renderStock(); renderReports(); updateBell();
         toast('رجعت البيانات التجريبية', 'ok');
       });
     };
@@ -816,6 +901,7 @@
     /* سكانر الباركود: بيشتغل زي الكيبورد — بيكتب الرقم وبيدوس Enter */
     var buf = '', lastT = 0, allFast = true;
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') toggleAlerts(false);
       var t = e.target;
       var tag = (t.tagName || '').toLowerCase();
       var isScanInput = t.id === 'barcode-input';
@@ -878,6 +964,7 @@
   /* للتجربة الآلية */
   window.Dokan = {
     state: S, go: go, addToCart: addToCart, handleBarcode: handleBarcode, checkout: checkout,
-    setQty: setQty, save: save, load: load, fmt: fmt, totals: cartTotals
+    setQty: setQty, save: save, load: load, fmt: fmt, totals: cartTotals,
+    alerts: alertsList, toggleAlerts: toggleAlerts, updateBell: updateBell
   };
 })();
